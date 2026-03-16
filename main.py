@@ -555,7 +555,7 @@ async def gayness_command(interaction: discord.Interaction, member: discord.Memb
         award_role = SDI.get_settings(interaction.guild.id, "awards", "gayness-0")
         print(f"Считанная роль: {award_role} : {type(award_role)}")
 
-        if member is None and interaction.user.id != member.id and award_role is not None:
+        if member is None or interaction.user.id != member.id and award_role is not None:
             role = interaction.guild.get_role(int(award_role))
             await interaction.user.add_roles(role)
             if SDI.get_userdata(interaction.guild.id, interaction.user.id, 'game_gayness', 'gayness_low') is None:
@@ -1735,6 +1735,8 @@ async def on_member_join(member):
 
 @bot.event
 async def on_member_update(before, after):
+    print("стриггерено даже сейчас", before.status)
+    print("стриггерено даже сейчас", after.status)
     # по какой-то причине старый и новый юзер-объект содержат в себе одинаковые значения, хотя должны различаться
     # поэтому до фикса в библиотеке проверяться будет просто на то, что юзер-имена хотя бы есть
     if before.nick != after.nick or before.display_name is not None or after.display_name is not None:
@@ -1749,6 +1751,12 @@ async def on_member_update(before, after):
         if after.display_name not in names and after.display_name is not None:
             names.append(after.display_name)
         SDI.save_cfgs(before.guild.id)
+
+
+# @bot.event
+# async def on_presence_update(before, after):
+#     print("стриггерено даже сейчас", before.activities)
+#     print("стриггерено даже сейчас", after.activities)
 
 
 @bot.event

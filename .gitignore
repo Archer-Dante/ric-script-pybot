@@ -1,6 +1,7 @@
 .idea/
 __pycache__/
 .env
+local_states.json
 keep_online.py
 old-main.py
 .data/server_id/logs_stored.txt

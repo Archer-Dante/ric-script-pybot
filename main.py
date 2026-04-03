@@ -1,36 +1,37 @@
 import asyncio
 import hashlib
 import io
-import re
-import typing
-
-import discord, davey
-from discord import app_commands, Colour, SyncWebhook, MessageReference
-from discord.app_commands import Argument, Choice
-from discord.ext import commands
-import pathlib
-import os
 import json
-from discord.ext.commands import BucketType, Context
-from discord.ext.commands.view import StringView
-from discord.ui import Modal, TextInput
-from dotenv import load_dotenv
-from modules.patches import datetime
-from datetime import date, timedelta
+import os
+import pathlib
+import re
 import time
-from modules.file_manager import FileAction  # импорт своего класса по работе с файлами
-from modules.lang_traslation import translate, CodeFlagConverter
-from modules.load_config import config, save_global_config  # импорт результата отдельной загрузки для главного конфига
-from modules.main_const_and_cls import Bcolors  # импорт кодов цветов и форматирования для консоли
-from modules.main_const_and_cls import CachedBans  # импорт генератора сообщений
-from modules.main_const_and_cls import CommandsNames  # импорт названия команд из констант внутри класса
-from modules.tools import get_average_color, is_unicode_emoji, get_dominant_color, \
-    convert_chstr_to_chint, validate_channel, hex_to_rgb  # получение усреднённого цвета RGB
+import typing
+from collections import defaultdict
+from datetime import date, timedelta
 
+import discord
 import requests
 from bs4 import BeautifulSoup
-from collections import defaultdict
+from discord.ext import commands
+from discord.ext.commands import BucketType
+from discord.ui import Modal, TextInput
+from dotenv import load_dotenv
+from discord import Colour, SyncWebhook, app_commands
 from twitchAPI.twitch import Twitch
+
+from modules.file_manager import FileAction  # импорт своего класса по работе с файлами
+from modules.lang_traslation import CodeFlagConverter, translate
+from modules.load_config import config, save_global_config  # импорт результата отдельной загрузки для главного конфига
+from modules.main_const_and_cls import Bcolors, CachedBans, CommandsNames
+from modules.patches import datetime
+from modules.tools import (  # получение усреднённого цвета RGB
+    convert_chstr_to_chint,
+    get_average_color,
+    hex_to_rgb,
+    is_unicode_emoji,
+    validate_channel,
+)
 
 
 load_dotenv()

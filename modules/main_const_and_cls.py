@@ -20,6 +20,7 @@ class CommandsNames:
     SYNC = "sync"
     TEST = "test"
     AUTOROLE = "autorole"
+    REACTIONROLE = "reactionrole"
 
     COMMANDS = (f'**Список доступных команд:**\n'
                 f'\n'

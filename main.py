@@ -403,7 +403,16 @@ async def hybrid_cmd_router(ctx_or_msg, reply, ephemeral=None, allowed_mentions=
         elif type(ctx_or_msg) is discord.message.Message:
             msg_obj = await ctx_or_msg.channel.send(embed=embed, allowed_mentions=allowed_mentions)
         elif type(ctx_or_msg) is discord.interactions.Interaction:
-            msg_obj = await ctx_or_msg.response.send_message(embed=embed, ephemeral=ephemeral, allowed_mentions=allowed_mentions)
+            if ctx_or_msg.response.is_done():
+                msg_obj = await ctx_or_msg.followup.send(
+                    embed=embed,
+                    ephemeral=ephemeral,
+                    allowed_mentions=allowed_mentions)
+            else:
+                msg_obj = await ctx_or_msg.response.send_message(
+                    embed=embed,
+                    ephemeral=ephemeral,
+                    allowed_mentions=allowed_mentions)
         elif type(ctx_or_msg) is discord.channel.TextChannel:
             msg_obj = await ctx_or_msg.send(embed=embed, allowed_mentions=allowed_mentions)
         else:
@@ -429,6 +438,8 @@ async def on_ready():
     await bot.change_presence(activity=activity)
 
     print("Поменял статус")
+
+    bot.tree.add_command(ReactionRoleGroup())
 
     # обновление куки при каждом запуске бота
     from modules.selen import initiate_selenium
@@ -1174,7 +1185,7 @@ async def cmd_manage_streams(ctx, command: typing.Literal["add", "remove", "chan
 
 @bot.hybrid_command(name=CommandsNames.EMBED, description="Запостить встроенное сообщение")
 @discord.ext.commands.guild_only()
-async def cmd_embedding(ctx, content: str, title: str = None, color=None, image: str = None, thumbnail: str = None):
+async def cmd_embedding(ctx, content: str, title: str = None, color=None, url: str = None, image: str = None, thumbnail: str = None):
     try:
         result_message = await ctx.reply(content="Processing...", ephemeral=True)
     except Exception as e:
@@ -1195,6 +1206,8 @@ async def cmd_embedding(ctx, content: str, title: str = None, color=None, image:
         embed.set_image(url=image)
     if thumbnail is not None:
         embed.set_thumbnail(url=thumbnail)
+    if url is not None:
+        embed.url = url
 
     embed.set_footer(text=f'by {ctx.author.name}|{ctx.author.id}')
 
@@ -1202,7 +1215,10 @@ async def cmd_embedding(ctx, content: str, title: str = None, color=None, image:
     # await ctx.interaction.response.defer()
 
     this_channel = ctx.interaction.channel
-    await this_channel.send(embed=embed)
+    try:
+        await this_channel.send(embed=embed)
+    except Exception as e:
+        print(f'Ошибка отправки эмбендинга: {e}')
     await result_message.edit(content="Done!")
 
 
@@ -1558,7 +1574,7 @@ async def cmd_test(interaction: discord.Interaction):
 @discord.ext.commands.has_permissions(administrator=True)
 async def cmd_sync(ctx):
     try:
-        guid_abc_obj = await bot.fetch_guild(ctx.guild.id)
+        guild_abc_obj = await bot.fetch_guild(ctx.guild.id)
         commands_list = await bot.tree.sync()  # guild=guid_abc_obj
         print(f'Синхронизировано команд в гильдии ({ctx.guild.name}): {len(commands_list)} - {commands_list}')
         # for x in commands_list: BotInterface.commands_list.append(x)
@@ -1566,6 +1582,195 @@ async def cmd_sync(ctx):
     except Exception as e:
         print(e)
         await hybrid_cmd_router(ctx, f'❌ Ошибка синхронизации')
+
+
+# @bot.hybrid_command(name=CommandsNames.REACTIONROLE_ADD, description="Управление реакт-ролями")
+# @discord.ext.commands.guild_only()
+# @discord.ext.commands.has_permissions(administrator=True)
+# async def cmd_reactionrole(ctx, message_link: str, emoji: str, role: discord.Role,
+#                            mode: typing.Literal["whitelist", "blacklist"] = None, mode_roles: str = None,
+#                            action: typing.Literal["add-only", "remove-only"] = None):
+#     """
+#     Команда для добавления выдачи ролей при клике на реакции
+#     :param message_link: ссылка на сообщение, где будет реакт-роль
+#     :param emoji: эмодзи, который будет использоваться как реакт-кнопка
+#     :param role: назначаемая роль
+#     :param mode (optional): режим работы по вайтлисту или по блеклисту, без параметра - для всех
+#     :param mode_roles (optional): роли, к которым применяется вайтлист или блэклист; если режим для всех, то оставлять пустым
+#     :param action (optional): как будет работать кнопка - если ничего не указано, то добавлять и отбирать роль; без параметра - стандартный режим (оба)
+#     """
+#
+#     guild_abc_obj = await bot.fetch_guild(ctx.guild.id)
+#     channel_id: int
+#     message: int
+#     guild_id: int
+#
+#     # чек что ссылка на дискорд валидная
+#     try:
+#         if(message_link.startswith("https://discord.com/channels/")):
+#             guild_id   = int(message_link.split("/")[-3])
+#             channel_id = int(message_link.split("/")[-2])
+#             message_id = int(message_link.split("/")[-1])
+#         else:
+#             raise Exception
+#     except Exception as e:
+#         print(e)
+#         await hybrid_cmd_router(ctx, f'❌ Неправильная ссылка на сообщение')
+#         return
+#
+#     # если кто-то попытается заюзать команду на чужую гильдию
+#     if ctx.guild.id != guild_id:
+#         await hybrid_cmd_router(ctx, f'❌ Можно указывать ссылку только на текущую гильдию')
+#         return
+#
+#     # если почему-то не считалась эмодзи
+#     if len(emoji) == 0:
+#         await hybrid_cmd_router(ctx, f'❌ Что-то пошло не так, эмодзи не считывается')
+#         return
+#
+#     # парс необязательных параметров
+#     if mode is not None:
+#         print("mode", mode)
+#     else:
+#         print("mode не указан: ", mode)
+#
+#     if mode_roles is not None:
+#         print("mode_roles", mode_roles)
+#     else:
+#         print("mode_roles не указан: ", mode_roles)
+#
+#     if action is not None:
+#         print("action", action)
+#     else:
+#         print("action не указан: ", action)
+#
+#     # SDI.set_settings(ctx.guild.id, channel_id, "reaction_roles", "messages", message_id, "channel_id")
+#     new_reaction_role = {
+#         "emoji": emoji,
+#         "role_id": role.id,
+#         "mode": mode,
+#         "mode_roles": mode_roles,
+#         "action": action
+#     }
+#     SDI.set_settings(
+#         ctx.guild.id,
+#         new_reaction_role,
+#         "reaction_roles", "messages", message_id
+#     )
+
+class ReactionRoleGroup(app_commands.Group, name=CommandsNames.REACTIONROLE, description="Управление реакт-ролями"):
+    @app_commands.command(name="add", description="Добавить реакт-роль на сообщение")
+    @app_commands.describe(
+        message_link="Ссылка на сообщение с реакциями",
+        emoji="Эмодзи-реакция",
+        role="Роль, которую будет выдавать",
+        mode="Режим ограничения",
+        mode_roles="ID ролей через запятую (для whitelist/blacklist)",
+        action="Режим работы кнопки (add/remove)"
+    )
+    async def add(
+            self,
+            interaction: discord.Interaction,
+            message_link: str,
+            emoji: str,
+            role: discord.Role,
+            mode: typing.Literal["whitelist", "blacklist"] = None,
+            mode_roles: str = None,
+            action: typing.Literal["add", "remove"] = None
+    ):
+
+        await interaction.response.defer(ephemeral=True)
+
+        try:
+            if message_link.startswith("https://discord.com/channels/"):
+                parts = message_link.split("/")
+                guild_id = int(parts[-3])
+                channel_id = int(parts[-2])
+                message_id = int(parts[-1])
+            else:
+                raise ValueError
+        except:
+            await interaction.followup.send("❌ Неправильная ссылка на сообщение", ephemeral=True)
+            return
+
+        # если кто-то попытается заюзать команду на чужую гильдию
+        if interaction.guild.id != guild_id:
+            await interaction.followup.send("❌ Можно указывать ссылку только на текущий сервер", ephemeral=True)
+            return
+
+        # если вдруг не указан один из двух параметров
+        if bool(mode) != bool(mode_roles):
+            await interaction.followup.send("❌ Нужно указывать оба параметра: режим и роли к которым режим применяется\nЛибо оба параметра должны быть заполнены, либо оба пусты", ephemeral=True)
+            return
+        # print (bool(mode), bool(mode_roles))
+
+        mode_roles_formatted = []
+        if mode_roles:
+            if mode_roles.startswith("<@&"):
+                for roles in mode_roles.replace("><", ">,<").replace(", ", ",").replace(" ", ",").split(","):
+                    mode_roles_formatted.append(int(roles[3:-1]))
+            else:
+                await interaction.followup.send("❌ При использовании нескольких ролей, указывайте их через пинг @роль", ephemeral=True)
+                return
+
+        new_reaction_role = {
+            "emoji": emoji,
+            "role_id": role.id,
+            "mode": mode,
+            "mode_roles": mode_roles_formatted if mode_roles else [],
+            "action": action
+        }
+
+        rr_list: list = SDI.get_settings(
+            interaction.guild.id,
+            "reaction_roles", "messages",
+            str(message_id)
+        )
+
+        for single_rr in rr_list:
+            print(single_rr["emoji"], emoji)
+            if single_rr["emoji"] == emoji:
+                await interaction.followup.send("❌ Такая реакция-роль уже стоит на этом сообщении", ephemeral=True)
+                return
+
+        if rr_list is None or not isinstance(rr_list, list):
+            rr_list = []
+        rr_list.append(new_reaction_role)
+
+        SDI.set_settings(
+            interaction.guild.id,
+            rr_list,
+            "reaction_roles",
+            "messages",
+            str(message_id)
+        )
+
+        try:
+            msg_channel = bot.get_channel(channel_id)
+            if msg_channel is None:
+                channel = await bot.fetch_channel(channel_id)
+
+            message = await msg_channel.fetch_message(message_id)
+            await message.add_reaction(emoji)
+
+        except discord.NotFound:
+            await interaction.followup.send(f"❌ Сообщение {message_id} не найдено", ephemeral=True)
+            return
+
+        except discord.Forbidden:
+            await interaction.followup.send(f"❌ Нет прав для добавления реакции в канале {channel_id}", ephemeral=True)
+            return
+
+        except Exception as e:
+            await interaction.followup.send(f"❌ Возникла ошибка: {e}", ephemeral=True)
+
+
+        await hybrid_cmd_router(
+            interaction,
+            f"✅ Реакт-роль успешно добавлена!\nЭмодзи: {emoji} → {role.mention}",
+            ephemeral=True
+        )
+
 
 
 # @bot.hybrid_command(name=CommandsNames.TRANSLATE, description="Перевести сообщение на другой язык")
@@ -1621,9 +1826,61 @@ async def on_command_error(ctx, error):
             await ctx.send('`Ошибка кулдауна`')
 
 
+async def reaction_role_proc(reaction, action: str):
+    rr_list: list = SDI.get_settings(
+        reaction.guild_id,
+        "reaction_roles", "messages",
+        str(reaction.message_id)
+    )
+    for rr in rr_list:
+
+        if str(reaction.emoji) == str(rr["emoji"]):
+
+            # проверка что роли-исключения были (автоматически подтверждает что был выставлен и "mode")
+            if rr["mode_roles"] != None:
+
+                for user_role in reaction.member.roles:
+                    if user_role.id in rr["mode_roles"]:
+                        print("Нашлось совпадение ID роли:", user_role.id, user_role.name)
+                        # вариант рассматривается только с блеклистом, т.к. если для всех - "mode_roles" был бы None
+                        # и данный код бы не выполнился в любом случае
+                        # whitelist остаётся как единственный рабочий вариант
+                        # расширять куда-то ещё код не вижу перспективы
+                        if rr["mode"] == "blacklist":
+                            return
+            # если был не блеклист, то просто выполняем назначение роли дальше
+            guild_obj = await bot.fetch_guild(int(reaction.guild_id))
+            role_obj = guild_obj.get_role(int(rr["role_id"]))
+            if action == "add" and (rr["action"] == "add" or rr["action"] == None):
+                await reaction.member.add_roles(role_obj)
+                print(f"Роль {role_obj.name} добавлена для {reaction.member.display_name}")
+            if action == "remove" and (rr["action"] == "remove" or rr["action"] == None):
+                tmp_name = role_obj.name
+                await reaction.member.remove_roles(role_obj)
+                print(f"Роль {tmp_name} изъята у {reaction.member.display_name}")
+    return
+
+
+@bot.event
+async def on_raw_reaction_remove(reaction):
+
+    guild = bot.get_guild(reaction.guild_id)
+    reaction.member = guild.get_member(reaction.user_id)
+
+    if reaction.member is None:
+        reaction.member = await guild.fetch_member(reaction.user_id)
+
+    # выход на функцию по обработке reactionrole функций
+    await reaction_role_proc(reaction, action="remove")
+
+
 @bot.event
 async def on_raw_reaction_add(reaction):  # должно работать даже на тех, что не в кэше
     if reaction.member.bot: return
+
+    # выход на функцию по обработке reactionrole функций
+    await reaction_role_proc(reaction, action="add")
+
     channel_id = bot.get_channel(reaction.channel_id)
     message_id = await channel_id.fetch_message(reaction.message_id)
     message_bdy = message_id.content

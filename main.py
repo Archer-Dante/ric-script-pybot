@@ -1589,7 +1589,7 @@ async def cmd_sync(ctx):
 # @discord.ext.commands.has_permissions(administrator=True)
 # async def cmd_reactionrole(ctx, message_link: str, emoji: str, role: discord.Role,
 #                            mode: typing.Literal["whitelist", "blacklist"] = None, mode_roles: str = None,
-#                            action: typing.Literal["add-only", "remove-only"] = None):
+#                            action: typing.Literal["add", "remove"] = None):
 #     """
 #     Команда для добавления выдачи ролей при клике на реакции
 #     :param message_link: ссылка на сообщение, где будет реакт-роль

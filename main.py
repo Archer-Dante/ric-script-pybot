@@ -1584,80 +1584,6 @@ async def cmd_sync(ctx):
         await hybrid_cmd_router(ctx, f'❌ Ошибка синхронизации')
 
 
-# @bot.hybrid_command(name=CommandsNames.REACTIONROLE_ADD, description="Управление реакт-ролями")
-# @discord.ext.commands.guild_only()
-# @discord.ext.commands.has_permissions(administrator=True)
-# async def cmd_reactionrole(ctx, message_link: str, emoji: str, role: discord.Role,
-#                            mode: typing.Literal["whitelist", "blacklist"] = None, mode_roles: str = None,
-#                            action: typing.Literal["add", "remove"] = None):
-#     """
-#     Команда для добавления выдачи ролей при клике на реакции
-#     :param message_link: ссылка на сообщение, где будет реакт-роль
-#     :param emoji: эмодзи, который будет использоваться как реакт-кнопка
-#     :param role: назначаемая роль
-#     :param mode (optional): режим работы по вайтлисту или по блеклисту, без параметра - для всех
-#     :param mode_roles (optional): роли, к которым применяется вайтлист или блэклист; если режим для всех, то оставлять пустым
-#     :param action (optional): как будет работать кнопка - если ничего не указано, то добавлять и отбирать роль; без параметра - стандартный режим (оба)
-#     """
-#
-#     guild_abc_obj = await bot.fetch_guild(ctx.guild.id)
-#     channel_id: int
-#     message: int
-#     guild_id: int
-#
-#     # чек что ссылка на дискорд валидная
-#     try:
-#         if(message_link.startswith("https://discord.com/channels/")):
-#             guild_id   = int(message_link.split("/")[-3])
-#             channel_id = int(message_link.split("/")[-2])
-#             message_id = int(message_link.split("/")[-1])
-#         else:
-#             raise Exception
-#     except Exception as e:
-#         print(e)
-#         await hybrid_cmd_router(ctx, f'❌ Неправильная ссылка на сообщение')
-#         return
-#
-#     # если кто-то попытается заюзать команду на чужую гильдию
-#     if ctx.guild.id != guild_id:
-#         await hybrid_cmd_router(ctx, f'❌ Можно указывать ссылку только на текущую гильдию')
-#         return
-#
-#     # если почему-то не считалась эмодзи
-#     if len(emoji) == 0:
-#         await hybrid_cmd_router(ctx, f'❌ Что-то пошло не так, эмодзи не считывается')
-#         return
-#
-#     # парс необязательных параметров
-#     if mode is not None:
-#         print("mode", mode)
-#     else:
-#         print("mode не указан: ", mode)
-#
-#     if mode_roles is not None:
-#         print("mode_roles", mode_roles)
-#     else:
-#         print("mode_roles не указан: ", mode_roles)
-#
-#     if action is not None:
-#         print("action", action)
-#     else:
-#         print("action не указан: ", action)
-#
-#     # SDI.set_settings(ctx.guild.id, channel_id, "reaction_roles", "messages", message_id, "channel_id")
-#     new_reaction_role = {
-#         "emoji": emoji,
-#         "role_id": role.id,
-#         "mode": mode,
-#         "mode_roles": mode_roles,
-#         "action": action
-#     }
-#     SDI.set_settings(
-#         ctx.guild.id,
-#         new_reaction_role,
-#         "reaction_roles", "messages", message_id
-#     )
-
 class ReactionRoleGroup(app_commands.Group, name=CommandsNames.REACTIONROLE, description="Управление реакт-ролями"):
     @app_commands.command(name="add", description="Добавить реакт-роль на сообщение")
     @app_commands.describe(
@@ -1681,6 +1607,7 @@ class ReactionRoleGroup(app_commands.Group, name=CommandsNames.REACTIONROLE, des
 
         await interaction.response.defer(ephemeral=True)
 
+        channel_id = ""
         try:
             if message_link.startswith("https://discord.com/channels/"):
                 parts = message_link.split("/")
@@ -1716,6 +1643,7 @@ class ReactionRoleGroup(app_commands.Group, name=CommandsNames.REACTIONROLE, des
         new_reaction_role = {
             "emoji": emoji,
             "role_id": role.id,
+            "channel_id": channel_id,
             "mode": mode,
             "mode_roles": mode_roles_formatted if mode_roles else [],
             "action": action
@@ -1771,6 +1699,99 @@ class ReactionRoleGroup(app_commands.Group, name=CommandsNames.REACTIONROLE, des
             ephemeral=True
         )
 
+    @app_commands.command(name="remove", description="Удалить реакт-роль на сообщении")
+    @app_commands.describe(
+        message_link="Ссылка на сообщение с реакциями",
+        emoji="Эмодзи-реакция"
+    )
+    async def remove(
+        self,
+        interaction: discord.Interaction,
+        message_link: str,
+        emoji: str
+    ):
+
+        await interaction.response.defer(ephemeral=True)
+
+        try:
+            if message_link.startswith("https://discord.com/channels/"):
+                parts = message_link.split("/")
+                guild_id = int(parts[-3])
+                channel_id = int(parts[-2])
+                message_id = int(parts[-1])
+            else:
+                raise ValueError
+        except:
+            await interaction.followup.send("❌ Неправильная ссылка на сообщение", ephemeral=True)
+            return
+
+        # если кто-то попытается заюзать команду на чужую гильдию
+        if interaction.guild.id != guild_id:
+            await interaction.followup.send("❌ Можно указывать ссылку только на текущий сервер", ephemeral=True)
+            return
+
+        rr_list: list = SDI.get_settings(
+            interaction.guild.id,
+            "reaction_roles", "messages",
+            str(message_id)
+        )
+
+        for i, single_rr in enumerate(rr_list):
+            print(single_rr["emoji"], emoji)
+            if single_rr["emoji"] == emoji:
+                del rr_list[i]
+                SDI.save_cfgs(interaction.guild.id)
+                # await interaction.followup.send("❌ Такая реакция-роль уже стоит на этом сообщении", ephemeral=True)
+                await hybrid_cmd_router(
+                    interaction,
+                    f"✅ Реакт-роль успешно удалена!\nДля роли: <@&{single_rr["role_id"]}>\nЭмодзи: {emoji}",
+                    ephemeral=True
+                )
+                return
+
+    @app_commands.command(name="list", description="Показать список назначенных сообщений под реакт-роли")
+    @app_commands.describe(
+    )
+    async def list(
+        self,
+        interaction: discord.Interaction
+    ):
+
+        await interaction.response.defer(ephemeral=True)
+
+        rr_list: list = SDI.get_settings(
+            interaction.guild.id,
+            "reaction_roles", "messages"
+        )
+
+        whole_response = "**Список реакт-ролей:**\n\n"
+        for message_id, reaction_roles in rr_list.items():
+            for single_rr in reaction_roles:
+                # на случай старых данных
+                if single_rr.get("channel_id") is not None:
+                    whole_response += f"{single_rr["emoji"]} **->** <@&{single_rr["role_id"]}> (https://discord.com/channels/{interaction.guild_id}/{single_rr["channel_id"]}/{message_id})\n"
+                else:
+                    print("Поиск канала...")
+                    channel_id = 0
+                    for channel in interaction.guild.text_channels:
+                        try:
+                            message_found = await channel.fetch_message(int(message_id))
+                            channel_id = message_found.channel.id
+                            break
+                        except discord.NotFound:  continue
+                        except discord.Forbidden: continue
+                    whole_response += f"{single_rr["emoji"]} **->** <@&{single_rr["role_id"]}> (https://discord.com/channels/{interaction.guild_id}/{channel_id}/{message_id})\n"
+
+                    # сохранение после найденного канала (всё это временное решение пока старые роли в ходу)
+                    single_rr["channel_id"] = channel_id
+                    SDI.set_settings(interaction.guild.id, rr_list,"reaction_roles","messages")
+
+        await hybrid_cmd_router(
+            interaction,
+            f"{whole_response}",
+            ephemeral=True
+        )
+        return
 
 
 # @bot.hybrid_command(name=CommandsNames.TRANSLATE, description="Перевести сообщение на другой язык")
@@ -1872,6 +1893,18 @@ async def on_raw_reaction_remove(reaction):
 
     # выход на функцию по обработке reactionrole функций
     await reaction_role_proc(reaction, action="remove")
+
+@bot.event
+async def on_voice_state_update(member, before, after):
+    move: str = f'*{member.display_name}** ({member.name}) '
+    if before.channel is None:
+        move += f'зашёл в голосовой канал {after.channel.name} (<#{after.channel.id}>)'
+    elif after.channel is None:
+        move += f'вышел из голосового канала {before.channel.name} (<#{before.channel.id}>)'
+    else:
+        move += f'сменил голосовой канал {before.channel.name} (<#{before.channel.id}> на {after.channel.name} (<#{after.channel.id}>)'
+
+    print(move)
 
 
 @bot.event

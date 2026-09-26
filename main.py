@@ -471,7 +471,8 @@ async def on_ready():
 
     while True:
         total_stream_checks_awaits = SDI.get_total_stream_checks()
-        print(f'Всего стрим-каналов на обработке: {total_stream_checks_awaits} \n')
+        if config["debug"] == True:
+            print(f'Всего стрим-каналов на обработке: {total_stream_checks_awaits} \n')
         global_cd = int(config["global_stream_check_cd"]) * sum(total_stream_checks_awaits)
         if global_cd == 0:
             # print(f'Ни на одном сервере не включен постинг стримов. Отдыхаю.')
@@ -494,7 +495,7 @@ async def cmd_helpinfo(ctx):
 @discord.ext.commands.guild_only()
 async def cmd_daily(ctx):
     print("test")
-    await ctx.send("Daily yet not implemented! Stay tuned!!")
+    await ctx.send("Daily yet not implemented! Stay 🐟ed!!")
 
 
 @bot.tree.command(name="settings", description="Некоторые настройки")
@@ -2243,7 +2244,8 @@ async def run_check_for_list(url_list_of_channels, post_to_channel, yt_type=None
                 async for x in twitch.get_users(logins=[user_login]):
                     stream_data.append(x.profile_image_url)
             except Exception as e:
-                print(f'{datetime.now()} | {Bcolors.WARNING}Ошибка доступа к API Twitch, проблемы с соединением? #1 {Bcolors.ENDC}: {e} \n')
+                if config["debug"] == True:
+                    print(f'{datetime.now()} | {Bcolors.WARNING}Ошибка доступа к API Twitch, проблемы с соединением? #1 {Bcolors.ENDC}: {e} \n')
                 continue
 
             if len(stream_data) > 1:
@@ -2277,7 +2279,8 @@ async def run_check_for_list(url_list_of_channels, post_to_channel, yt_type=None
             print(f'{datetime.now()} | Неизвестный канал: {channel_url}')
 
         # print(f'Ожидаю тайм-аут: {int(config["global_stream_check_cd"])} с.')
-        print(f'')
+        if config["debug"] == True:
+            print(f'')
         await asyncio.sleep(int(config["global_stream_check_cd"]))
 
 

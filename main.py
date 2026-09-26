@@ -1896,13 +1896,13 @@ async def on_raw_reaction_remove(reaction):
 
 @bot.event
 async def on_voice_state_update(member, before, after):
-    move: str = f'*{member.display_name}** ({member.name}) '
+    move: str = f'{Bcolors.BOLD}{Bcolors.OKGREEN}{datetime.now()}{Bcolors.ENDC} | {Bcolors.BOLD}{member.display_name}{Bcolors.ENDC} ({member.name}) '
     if before.channel is None:
-        move += f'зашёл в голосовой канал {after.channel.name} (<#{after.channel.id}>)'
+        move += f'зашёл в голосовой канал {Bcolors.BOLD}{after.channel.name}{Bcolors.ENDC} (<#{after.channel.id}>)'
     elif after.channel is None:
-        move += f'вышел из голосового канала {before.channel.name} (<#{before.channel.id}>)'
+        move += f'вышел из голосового канала {Bcolors.BOLD}{before.channel.name}{Bcolors.ENDC} (<#{before.channel.id}>)'
     else:
-        move += f'сменил голосовой канал {before.channel.name} (<#{before.channel.id}> на {after.channel.name} (<#{after.channel.id}>)'
+        move += f'сменил голосовой канал {Bcolors.BOLD}{before.channel.name}{Bcolors.ENDC} (<#{before.channel.id}> на {Bcolors.BOLD}{after.channel.name}{Bcolors.ENDC} (<#{after.channel.id}>)'
 
     print(move)
 
@@ -2204,7 +2204,9 @@ async def run_check_for_list(url_list_of_channels, post_to_channel, yt_type=None
                     # значит вкладки трансляций нет или есть, но их ещё ни разу не было на данном канале
                     pass
                 else:
-                    print(f'{datetime.now()} | Ошибка при проверке канала: {e} | {channel_url}')
+                    if config["debug"] == True:
+                        print(f'{datetime.now()} | Ошибка при проверке канала: {e} | {channel_url}')
+                    pass
 
         elif "twitch" in channel_url:
             user_login = channel_url[channel_url.rfind("/") + 1:]
@@ -2215,7 +2217,9 @@ async def run_check_for_list(url_list_of_channels, post_to_channel, yt_type=None
             try:
                 twitch = await Twitch(os.getenv("TWITCH_API_APPID"), os.getenv("TWITCH_API_SECRET"))
             except Exception as e:
-                print(f'{datetime.now()} | {Bcolors.WARNING}Ошибка доступа к API Twitch, проблемы с соединением? #1 {Bcolors.ENDC}: {e}')
+                if config["debug"] == True:
+                    print(f'{datetime.now()} | {Bcolors.WARNING}Ошибка доступа к API Twitch, проблемы с соединением? #1 {Bcolors.ENDC}: {e}')
+                pass
                 continue
 
             # 0 - live или пустая строка если стрима нет

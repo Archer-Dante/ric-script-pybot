@@ -1902,8 +1902,11 @@ async def on_voice_state_update(member, before, after):
         move += f'зашёл в голосовой канал {Bcolors.BOLD}{after.channel.name}{Bcolors.ENDC} (<#{after.channel.id}>)'
     elif after.channel is None:
         move += f'вышел из голосового канала {Bcolors.BOLD}{before.channel.name}{Bcolors.ENDC} (<#{before.channel.id}>)'
-    else:
+    elif after.channel.name != before.channel.name:
         move += f'сменил голосовой канал {Bcolors.BOLD}{before.channel.name}{Bcolors.ENDC} (<#{before.channel.id}> на {Bcolors.BOLD}{after.channel.name}{Bcolors.ENDC} (<#{after.channel.id}>)'
+    else:
+        # print("(Что-то пошло не так в логированиии войс-каналов)")
+        pass
 
     print(move)
 

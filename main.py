@@ -15,6 +15,7 @@ import requests
 from bs4 import BeautifulSoup
 from discord.ext import commands
 from discord.ext.commands import BucketType
+from discord.ext import tasks
 from discord.ui import Modal, TextInput
 from dotenv import load_dotenv
 from discord import Colour, SyncWebhook, app_commands
@@ -430,6 +431,10 @@ async def config_make_validate(guild_object):
 
 # sys.exit()
 
+
+
+
+
 @bot.event
 async def on_ready():
     print("Зашёл в on_ready()")
@@ -440,12 +445,6 @@ async def on_ready():
     print("Поменял статус")
 
     bot.tree.add_command(ReactionRoleGroup())
-
-    # обновление куки при каждом запуске бота
-    from modules.selen import initiate_selenium
-    initiate_selenium()
-
-    print("Обновил куки для ютуба")
 
     guild_count = 0
     for guild in bot.guilds:
@@ -469,19 +468,67 @@ async def on_ready():
     else:
         print(f'Команды синхронизировались недавно ({date.fromtimestamp(time.time())}). Повторные автоматические синхронизации происходят не чаще раза в сутки.')
 
-    while True:
-        total_stream_checks_awaits = SDI.get_total_stream_checks()
-        if config["debug"] == True:
-            print(f'Всего стрим-каналов на обработке: {total_stream_checks_awaits} \n')
-        global_cd = int(config["global_stream_check_cd"]) * sum(total_stream_checks_awaits)
-        if global_cd == 0:
-            # print(f'Ни на одном сервере не включен постинг стримов. Отдыхаю.')
-            await asyncio.sleep(30)
-        else:
-            await check_live_streams()
-            # print(f'Ожидание глобального кулдауна {global_cd} с.')
-            # await asyncio.sleep(global_cd)
-            # print("=========== Запускаю следующий цикл проверок стримов ==================")
+    # Запускаем задачу только если она ещё не крутится
+    if not stream_checker.is_running():
+        stream_checker.start()
+        print("Stream checker запущен")
+
+    # while True:
+    #     total_stream_checks_awaits = SDI.get_total_stream_checks()
+    #     if config["debug"] == True:
+    #         print(f'Всего стрим-каналов на обработке: {total_stream_checks_awaits} \n')
+    #     global_cd = int(config["global_stream_check_cd"]) * sum(total_stream_checks_awaits)
+    #     if global_cd == 0:
+    #         # print(f'Ни на одном сервере не включен постинг стримов. Отдыхаю.')
+    #         await asyncio.sleep(30)
+    #     else:
+    #         await check_live_streams()
+    #         # print(f'Ожидание глобального кулдауна {global_cd} с.')
+    #         # await asyncio.sleep(global_cd)
+    #         # print("=========== Запускаю следующий цикл проверок стримов ==================")
+
+
+
+
+# @bot.event
+# async def on_resumed():
+#     print("Соединение восстановлено (RESUME)")
+#     # Здесь можно перепроверить голосовые клиенты, если нужно
+#     for guild in bot.guilds:
+#         vc = guild.voice_client
+#         if vc and not vc.is_connected():
+#             try:
+#                 await vc.disconnect(force=True)
+#             except:
+#                 pass
+
+
+
+@tasks.loop(seconds=60)  # или сколько нужно, можно minutes=...
+async def stream_checker():
+    total = SDI.get_total_stream_checks()
+    if config["debug"]:
+        print(f'Всего стрим-каналов на обработке: {total}')
+
+    if sum(total) == 0:
+        return  # ничего не делаем, если нигде не включено
+
+    await check_live_streams()
+
+
+@stream_checker.before_loop
+async def before_stream_checker():
+    await bot.wait_until_ready()
+
+    # обновление куки при каждом запуске бота
+    # from modules.selen import initiate_selenium
+    # initiate_selenium()
+
+    # print("Обновил куки для ютуба")
+
+
+
+
 
 
 @bot.tree.command(name="help", description="Справка по командам")
@@ -1908,7 +1955,7 @@ async def on_voice_state_update(member, before, after):
         # print("(Что-то пошло не так в логированиии войс-каналов)")
         pass
 
-    print(move)
+    # print(move)
 
 
 @bot.event
@@ -2117,8 +2164,12 @@ async def run_check_for_list(url_list_of_channels, post_to_channel, yt_type=None
     yt_icon = "https://cdn.discordapp.com/emojis/1247105064259293255.webp"
     tw_icon = "https://cdn.discordapp.com/emojis/1247105082202525746.webp"
 
-    cookie_list: dict = json.load(open("cookies.json", "r", encoding="utf-8"))
-    cookies = {cookie["name"]: cookie["value"] for cookie in cookie_list}
+    # cookie_list: dict = json.load(open("cookies.json", "r", encoding="utf-8"))
+    # cookies = {cookie["name"]: cookie["value"] for cookie in cookie_list}
+    cookies = {
+        "SOCS": "CAI", # Accept all
+        "CONSENT": "YES+1",
+    }
 
     for channel_url in url_list_of_channels:
         if config["debug"] == True:
@@ -2126,7 +2177,11 @@ async def run_check_for_list(url_list_of_channels, post_to_channel, yt_type=None
 
         if "youtube" in channel_url:
             try:
-                stream_url = channel_url + "/streams"  # overlay-style="LIVE"
+                # stream_url = channel_url + "/streams"  # overlay-style="LIVE"
+                stream_url = channel_url + "/live"
+
+                is_live = False
+                video_id = None
 
                 if config["debug"] == True:
                     print(f'{datetime.now()} | Проверяю онлайн на канале: {stream_url}')
@@ -2134,67 +2189,85 @@ async def run_check_for_list(url_list_of_channels, post_to_channel, yt_type=None
                 response = requests.get(stream_url, headers=headers, cookies=cookies, timeout=10)
                 soup = BeautifulSoup(response.text, 'html.parser')
 
+                script_tag = soup.select_one('script:-soup-contains("ytInitialData")').string
+                json_data = script_tag[script_tag.find('{'):script_tag.rfind('}') + 1]
+                ytInitialData = json.loads(json_data)
+                data_str = json.dumps(ytInitialData, separators=(',', ':'))
+
+                def find_key(obj, key):
+                    if isinstance(obj, dict):
+                        if key in obj:
+                            yield obj[key]
+                        for value in obj.values():
+                            yield from find_key(value, key)
+                    elif isinstance(obj, list):
+                        for value in obj:
+                            yield from find_key(value, key)
+
+                endpoint = ytInitialData.get("currentVideoEndpoint", {})
+                video_id = endpoint.get("watchEndpoint", {}).get("videoId")
+
+                primary = next(find_key(ytInitialData, "videoPrimaryInfoRenderer"), {})
+                is_live = (
+                    primary.get("viewCount", {})
+                    .get("videoViewCountRenderer", {})
+                    .get("isLive", False)
+                )
+
                 if config["debug"] == True:
                     with open("response.json", "w", encoding="utf-8") as f:
                         f.write(response.text)
                     with open("soup.json", "w", encoding="utf-8") as f:
                         f.write(soup.text)
 
-                script_tag = soup.select_one('script:-soup-contains("ytInitialData")')
-                script_content = script_tag.string
-                json_start = script_content.find('{')
-                json_end = script_content.rfind('}') + 1
-                json_data = script_content[json_start:json_end]
-                ytInitialData = json.loads(json_data)
+                if is_live != -1 and video_id:
+                    print(f'{datetime.now()} | Обнаружен активный стрим: {stream_url}')
+                    if SDI.check_yt_cache(post_to_channel, video_id) != True:
 
-                # print(ytInitialData)
-                # with open("ytInitialData.json", "w", encoding="utf-8") as f:
-                #    json.dump(ytInitialData, f, ensure_ascii=False, indent=2)
-
-                # 0 - Главная
-                # 1 - Видео
-                # 2 - Shorts
-                # 3 - Трансляции
-                # 4 - Плейлисты
-                basic_tag_path = (ytInitialData["contents"]["twoColumnBrowseResultsRenderer"]["tabs"][3]["tabRenderer"]
-                ["content"]["richGridRenderer"]["contents"][0]["richItemRenderer"]["content"]["videoRenderer"])
-                if config["debug"] == True:
-                    print(f'{(basic_tag_path["thumbnailOverlays"][0]["thumbnailOverlayTimeStatusRenderer"]["text"]["runs"][0]["text"])}')
-                current_stream_status = (basic_tag_path["thumbnailOverlays"][0]["thumbnailOverlayTimeStatusRenderer"]
-                ["text"]["runs"][0]["text"])
-
-                if len(str(current_stream_status)) >= 1:
-                    if SDI.check_yt_cache(post_to_channel, basic_tag_path["videoId"]) != True:
-                        print(f'{datetime.now()} | Обнаружен активный стрим!')
-                        stream_url = f'https://www.youtube.com/watch?v={basic_tag_path["videoId"]}'
-
-                        # кэширование ютуб-канала, который уже получил оповещение о своём стриме
-                        SDI.update_yt_cache(post_to_channel, basic_tag_path["videoId"])
-
-                        # print(f'Полный путь до стрима: {stream_url}')
+                        # print(f'{datetime.now()} | Обнаружен активный стрим!')
+                        SDI.update_yt_cache(post_to_channel, video_id)
                         discord_channel = bot.get_channel(int(post_to_channel))
-                        channel_name = ytInitialData["metadata"]["channelMetadataRenderer"]["title"]
-                        stream_title = basic_tag_path["title"]["runs"][0]["text"]
-                        thumbnail = basic_tag_path["thumbnail"]["thumbnails"][3]["url"]
-                        thumbnail_url = thumbnail[0: thumbnail.find("?")]
-                        avatar_url = (
-                            ytInitialData["metadata"]["channelMetadataRenderer"]["avatar"]["thumbnails"][0]["url"])
+
+                        metadata = ytInitialData.get("metadata", {}).get("channelMetadataRenderer", {})
+
+                        owner = next(find_key(ytInitialData, "videoOwnerRenderer"), {})
+                        channel_name = owner["title"]["runs"][0]["text"]
+
+                        stream_title = (
+                            primary.get("title", {})
+                            .get("runs", [{}])[0]
+                            .get("text", "Прямой эфир")
+                        )
+
+                        thumbnail = soup.find("meta", property="og:image")
+                        thumbnail_url = thumbnail["content"] if thumbnail else None
+
+                        # avatar_url = ytInitialData["metadata"]["channelMetadataRenderer"]["avatar"]["thumbnails"][-1]["url"]
+                        avatar_url = owner["thumbnail"]["thumbnails"][-1]["url"]
 
                         embed = discord.Embed(
                             title=f"{channel_name} начинает трансляцию!",
                             description=f'**{stream_title}**',
-                            url=stream_url,
-                            color=Colour.from_rgb(*get_average_color(avatar_url))
+                            url=f"https://www.youtube.com/watch?v={video_id}",
+                            # color=Colour.from_rgb(*get_average_color(avatar_url))
+                            color=Colour.from_rgb(*get_average_color(avatar_url)) if avatar_url else Colour.default()
                         )
+
                         embed.set_thumbnail(url=avatar_url)
-                        embed.set_image(url=thumbnail_url)
+                        if thumbnail_url:
+                            embed.set_image(url=thumbnail_url)
+
                         embed.set_author(name=channel_name, icon_url=yt_icon)
                         embed.set_footer(text="Mister RIC approves!")
+
                         await discord_channel.send(embed=embed)
+                        print(f'{datetime.now()} | Информация о стриме успешно опубликована: {post_to_channel}')
                     else:
                         if config["debug"] == True:
-                            print(f'{datetime.now()} | Такой стрим {basic_tag_path["videoId"]} уже постили на канале: {post_to_channel}')
+                            print(f'{datetime.now()} | Такой стрим {video_id} уже постили на канале: {post_to_channel}')
                         pass
+                else:
+                    raise Exception("no content")
 
             except Exception as e:
                 if 'runs' in str(e) or 'content' in str(e):

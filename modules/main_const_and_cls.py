@@ -21,6 +21,7 @@ class CommandsNames:
     TEST = "test"
     AUTOROLE = "autorole"
     REACTIONROLE = "reactionrole"
+    LOG = "log"
 
     COMMANDS = (f'**Список доступных команд:**\n'
                 f'\n'
